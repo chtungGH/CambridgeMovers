@@ -1,0 +1,849 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Cambridge Movers - Interactive Reading & Vocabulary Worksheet</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@600;700&family=Nunito:ital,wght@0,500;0,600;0,700;0,800;1,600&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --paper-bg: #fffdf9;
+      --cambridge-blue: #0072ce;
+      --cambridge-purple: #b87fd6;
+      --example-red: #e03131;
+    }
+
+    body {
+      font-family: 'Nunito', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: #eef2f6;
+      background-image: radial-gradient(#cbd5e1 1px, transparent 1px);
+      background-size: 20px 20px;
+      color: #1e293b;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    /* 還原原圖紫色立體黑框「Hello!」標題質感 */
+    .cambridge-hero-title {
+      font-family: 'Fredoka', 'Nunito', sans-serif;
+      color: #b57edc;
+      -webkit-text-stroke: 2.2px #1e293b;
+      text-shadow: 3px 3px 0px rgba(30, 41, 59, 0.14);
+      letter-spacing: 0.02em;
+    }
+
+    /* 紙本學習單陰影與質感 */
+    .worksheet-sheet {
+      background-color: var(--paper-bg);
+      box-shadow: 0 12px 32px -4px rgba(15, 23, 42, 0.12), 0 0 0 1px rgba(15, 23, 42, 0.06);
+    }
+
+    /* 紅色刪除線（還原原圖範例與已選單字紅線） */
+    .word-crossed {
+      position: relative;
+      color: #64748b;
+    }
+    .word-crossed::after {
+      content: '';
+      position: absolute;
+      left: -4px;
+      right: -4px;
+      top: 52%;
+      height: 2.5px;
+      background-color: #e03131;
+      border-radius: 2px;
+      transform: rotate(-2deg);
+      pointer-events: none;
+    }
+
+    /* 直接定位顯示 4x3 圖片中的插畫區塊（避開原圖下方文字，免除 Canvas 跨域限制） */
+    .sprite-thumb {
+      background-image: url('https://github.com/chtungGH/CambridgeMovers/raw/main/images/MoverTest001.jpeg');
+      background-repeat: no-repeat;
+      background-size: 465% 475%;
+    }
+
+    /* 拼字空格底線效果 */
+    .spelling-input {
+      letter-spacing: 0.28em;
+      font-variant-numeric: tabular-nums;
+      background-image: repeating-linear-gradient(
+        to right,
+        #475569 0px,
+        #475569 10px,
+        transparent 10px,
+        transparent 16px
+      );
+      background-position: bottom;
+      background-size: 100% 2.5px;
+      background-repeat: no-repeat;
+    }
+
+    /* 圖卡懸浮與選取動效 */
+    .vocab-card {
+      transition: transform 0.18s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.18s ease, opacity 0.2s ease;
+    }
+    .vocab-card:hover:not(.is-example) {
+      transform: translateY(-4px) scale(1.03);
+    }
+    .vocab-card:active:not(.is-example) {
+      transform: scale(0.97);
+    }
+
+    /* 句子底線空格樣式 */
+    .gap-slot {
+      min-width: 112px;
+      border-bottom: 2.5px dashed #475569;
+      transition: all 0.2s ease;
+    }
+    .gap-slot.is-active {
+      border-bottom: 3px solid #0072ce;
+      background-color: #e0f2fe;
+      box-shadow: 0 2px 8px rgba(0, 114, 206, 0.18);
+    }
+    .gap-slot.is-filled {
+      border-bottom: 2.5px solid #0072ce;
+    }
+    .gap-slot.is-correct {
+      border-bottom: 2.5px solid #16a34a;
+      background-color: #dcfce7;
+      color: #15803d;
+    }
+    .gap-slot.is-wrong {
+      border-bottom: 2.5px solid #dc2626;
+      background-color: #fee2e2;
+      color: #b91c1c;
+    }
+
+    @keyframes popIn {
+      0% { transform: scale(0.85); opacity: 0.4; }
+      70% { transform: scale(1.06); }
+      100% { transform: scale(1); opacity: 1; }
+    }
+    .animate-pop {
+      animation: popIn 0.24s ease-out forwards;
+    }
+  </style>
+</head>
+<body class="min-h-screen py-4 px-2 sm:py-8 sm:px-6">
+
+  <!-- 頂部互動控制列 -->
+  <div class="max-w-4xl mx-auto mb-4 flex flex-wrap items-center justify-between gap-2 bg-white/90 backdrop-blur-md px-4 py-2.5 rounded-2xl shadow-sm border border-slate-200/80">
+    <div class="flex items-center gap-2">
+      <span class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-extrabold bg-sky-100 text-sky-800 tracking-wide">
+        Cambridge A1 Movers
+      </span>
+      <span class="text-xs font-bold text-slate-600 hidden sm:inline">
+        Unit 1: Busy Day
+      </span>
+    </div>
+
+    <div class="flex flex-wrap items-center gap-2">
+      <!-- 作答模式切換：點選模式 vs 拼字挑戰 -->
+      <button id="btn-mode-toggle" onclick="toggleInputMode()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100 transition" title="Switch between Click-to-Fill and Spelling Typing mode">
+        <span id="mode-icon">🖱️</span>
+        <span id="mode-label">Click Mode</span>
+      </button>
+
+      <!-- 英式 / 美式發音切換 -->
+      <button id="btn-accent-toggle" onclick="toggleAccent()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-indigo-50 text-indigo-800 border border-indigo-200 hover:bg-indigo-100 transition" title="Switch TTS Pronunciation Accent">
+        <span id="accent-flag">🇬🇧</span>
+        <span id="accent-label">UK English</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- 模擬 Cambridge Movers 教科書紙本學習單主體 -->
+  <main class="worksheet-sheet max-w-4xl mx-auto rounded-3xl px-5 py-7 sm:px-12 sm:py-10 relative overflow-hidden">
+    
+    <!-- 頁首標題區 -->
+    <header class="mb-5 sm:mb-6">
+      <div class="flex items-start justify-between gap-4">
+        <div>
+          <h1 id="sheet-hero" class="cambridge-hero-title text-5xl sm:text-6xl font-bold select-none mb-2">
+            Hello!
+          </h1>
+          <h2 id="sheet-subtitle" class="text-xl sm:text-2xl font-extrabold text-[#0072ce] tracking-tight mb-2.5">
+            What are the Movers doing today?
+          </h2>
+        </div>
+        <!-- 成績徽章（批改後顯示） -->
+        <div id="score-badge" class="hidden flex-col items-center justify-center bg-emerald-50 border-2 border-emerald-400 text-emerald-800 px-4 py-2 rounded-2xl shadow-sm animate-pop">
+          <span class="text-[11px] font-extrabold uppercase tracking-wider text-emerald-600">Score</span>
+          <span id="score-text" class="text-2xl font-black leading-none mt-0.5">9 / 9</span>
+        </div>
+      </div>
+
+      <p class="text-slate-700 text-sm sm:text-base leading-relaxed font-semibold max-w-2xl">
+        Read all about our busy Movers. Look at the pictures below, then read the sentences and choose the correct words for the gaps.
+      </p>
+    </header>
+
+    <!-- 單字圖卡展示區（12 張精準對應 Gemini_Generated_Image_6zxne06zxne06zxn.jpeg 的 4×3 網格） -->
+    <section aria-label="Picture Word Bank" class="mb-8 sm:mb-10 bg-slate-50/70 rounded-2xl p-4 sm:p-6 border border-slate-200/70">
+      <div id="word-bank-grid" class="grid grid-cols-3 sm:grid-cols-4 gap-3 sm:gap-5 items-end justify-items-center">
+        <!-- 由 JS 動態渲染 12 張圖卡 -->
+      </div>
+    </section>
+
+    <!-- 題目句子區（第 1 題範例 + 第 2~10 題作答） -->
+    <section aria-label="Fill in the gaps sentences" class="space-y-4 sm:space-y-5 text-base sm:text-[18px] leading-relaxed font-semibold text-slate-800">
+      <div id="sentences-container" class="space-y-4 sm:space-y-5">
+        <!-- 由 JS 動態渲染句子 -->
+      </div>
+    </section>
+
+    <!-- 底部操作按鈕與即時回饋區 -->
+    <footer class="mt-9 pt-6 border-t border-slate-200 flex flex-col sm:flex-row items-center justify-between gap-4">
+      <div class="flex flex-wrap items-center gap-3 w-full sm:w-auto justify-center sm:justify-start">
+        <button id="btn-check" onclick="checkAnswers()" class="px-6 py-3 rounded-2xl bg-[#0072ce] hover:bg-sky-700 active:scale-95 text-white font-extrabold text-sm sm:text-base shadow-md shadow-sky-600/20 transition flex items-center gap-2">
+          <span>✅ Check Answers</span>
+        </button>
+
+        <button id="btn-reset" onclick="resetWorksheet()" class="px-5 py-3 rounded-2xl bg-slate-100 hover:bg-slate-200 active:scale-95 text-slate-700 font-bold text-sm sm:text-base transition flex items-center gap-2">
+          <span>🔄 Reset</span>
+        </button>
+
+        <button id="btn-toggle-hints" onclick="toggleTranslations()" class="px-4 py-3 rounded-2xl bg-purple-50 hover:bg-purple-100 text-purple-800 border border-purple-200 font-bold text-xs sm:text-sm transition flex items-center gap-1.5">
+          <span>📖</span>
+          <span id="hint-btn-label">Show Chinese & Tips</span>
+        </button>
+      </div>
+
+      <!-- 模擬教科書左下/右下頁碼 -->
+      <div class="flex items-center gap-3 text-slate-400 font-extrabold text-sm select-none">
+        <span>Fun for Movers • Unit 1</span>
+        <span id="page-number" class="inline-flex items-center justify-center w-8 h-8 rounded-full bg-slate-100 text-slate-700">4</span>
+      </div>
+    </footer>
+
+    <!-- 內嵌溫和提示訊息橫幅 -->
+    <div id="feedback-banner" class="hidden mt-5 p-4 rounded-2xl border text-sm font-bold flex items-center justify-between gap-3 animate-pop">
+      <div class="flex items-center gap-2.5">
+        <span id="feedback-emoji" class="text-2xl">🎉</span>
+        <span id="feedback-message">Great job!</span>
+      </div>
+      <button onclick="hideFeedback()" class="text-xs opacity-70 hover:opacity-100 px-2 py-1">✕</button>
+    </div>
+
+    <!-- 滿分慶祝彩帶畫布 -->
+    <canvas id="confetti-canvas" class="pointer-events-none fixed inset-0 w-full h-full z-50 hidden"></canvas>
+
+  </main>
+
+  <!-- 點選空格時出現的快速選字浮動條（方便手機/平板操作） -->
+  <div id="quick-picker-bar" class="fixed bottom-3 left-1/2 -translate-x-1/2 z-40 hidden max-w-[95vw] bg-slate-900/95 text-white px-3 py-2.5 rounded-2xl shadow-xl backdrop-blur-md border border-slate-700">
+    <div class="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5">
+      <span id="picker-prompt" class="text-xs font-bold text-sky-300 whitespace-nowrap pl-1">Gap #2:</span>
+      <div id="picker-chips" class="flex items-center gap-1.5">
+        <!-- 動態填入可用單字按鈕 -->
+      </div>
+      <button onclick="clearActiveGap()" class="ml-1 px-2.5 py-1 rounded-lg bg-rose-500/20 text-rose-300 hover:bg-rose-500/30 text-xs font-bold whitespace-nowrap">
+        Clear
+      </button>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * 精準對應 Gemini_Generated_Image_6zxne06zxne06zxn.jpeg 的 4 欄 × 3 列座標（共 12 個單字）
+     * bgPos 精準鎖定每格上半部的純插畫區域，裁除圖檔自帶的下方文字
+     */
+    const WORKSHEET_DATA = {
+      pageNumber: '4',
+      hero: 'Hello!',
+      subtitle: 'What are the Movers doing today?',
+      words: [
+        // Row 1
+        { id: 'helmet',   word: 'helmet',   bgPos: '4.5% 4.5%',   isExample: true,  stagger: 'sm:-translate-y-1' },
+        { id: 'umbrella', word: 'umbrella', bgPos: '34.8% 4.5%',  isExample: false, stagger: 'sm:translate-y-1.5' },
+        { id: 'library',  word: 'library',  bgPos: '65.2% 4.5%',  isExample: false, stagger: 'sm:-translate-y-1.5' },
+        { id: 'sandwich', word: 'sandwich', bgPos: '95.5% 4.5%',  isExample: false, stagger: 'sm:translate-y-1' },
+        // Row 2
+        { id: 'skate',    word: 'skate',    bgPos: '4.5% 45.8%',  isExample: false, stagger: 'sm:translate-y-1' },
+        { id: 'towel',    word: 'towel',    bgPos: '34.8% 45.8%', isExample: false, stagger: 'sm:-translate-y-1' },
+        { id: 'parents',  word: 'parents',  bgPos: '65.2% 45.8%', isExample: false, stagger: 'sm:translate-y-1.5' },
+        { id: 'forest',   word: 'forest',   bgPos: '95.5% 45.8%', isExample: false, stagger: 'sm:-translate-y-1' },
+        // Row 3
+        { id: 'pirate',   word: 'pirate',   bgPos: '4.5% 87.2%',  isExample: false, stagger: 'sm:-translate-y-1' },
+        { id: 'pancake',  word: 'pancake',  bgPos: '34.8% 87.2%', isExample: false, stagger: 'sm:translate-y-1' },
+        { id: 'mountain', word: 'mountain', bgPos: '65.2% 87.2%', isExample: false, stagger: 'sm:-translate-y-1.5' },
+        { id: 'teacher',  word: 'teacher',  bgPos: '95.5% 87.2%', isExample: false, stagger: 'sm:translate-y-1' }
+      ],
+      // 1 題範例 + 9 題作答（forest, pirate 作為誘答干擾項，符合劍橋 Movers 考試規格）
+      sentences: [
+        {
+          num: 1,
+          name: 'Lily',
+          before: 'is riding her new bike so she puts on her red',
+          answer: 'helmet',
+          after: '.',
+          isExample: true,
+          zh: '莉莉正在騎她的新腳踏車，所以她戴上她的紅色安全帽。',
+          tip: 'riding her new bike（騎新腳踏車）時為了保護頭部要戴 helmet（安全帽）。'
+        },
+        {
+          num: 2,
+          name: 'Paul',
+          before: 'sees dark clouds in the sky so he takes his colourful',
+          answer: 'umbrella',
+          after: '.',
+          zh: '保羅看到天空中烏雲密布，所以他帶上了他色彩繽紛的雨傘。',
+          tip: 'dark clouds（烏雲）代表快下雨了，出門要帶 umbrella（雨傘）。'
+        },
+        {
+          num: 3,
+          name: 'Vicky',
+          before: 'needs some books for her homework so she walks to the',
+          answer: 'library',
+          after: '.',
+          zh: '薇琪做功課需要一些書，所以她走路去圖書館。',
+          tip: 'needs some books（需要一些書）最適合前往的地點是 library（圖書館）。'
+        },
+        {
+          num: 4,
+          name: 'Peter',
+          before: 'is very hungry after school so he eats a big cheese',
+          answer: 'sandwich',
+          after: '.',
+          zh: '彼得放學後非常餓，所以他吃了一個大起司三明治。',
+          tip: 'hungry（餓）與 cheese（起司）搭配可食用的 sandwich（三明治）。'
+        },
+        {
+          num: 5,
+          name: 'Clare',
+          before: 'goes to the ice rink with her friends so they can',
+          answer: 'skate',
+          after: '.',
+          zh: '克萊兒和她的朋友們一起去溜冰場，這樣他們就可以溜冰。',
+          tip: '情態助動詞 can 後面要接原形動詞！在 ice rink（溜冰場）做的動作是 skate（溜冰）。'
+        },
+        {
+          num: 6,
+          name: 'Ben',
+          before: 'is wet after his swimming lesson so he dries himself with a',
+          answer: 'towel',
+          after: '.',
+          zh: '班上完游泳課後全身濕答答的，所以他用一條毛巾擦乾身體。',
+          tip: 'wet（濕的）與 dries himself（擦乾身體）需要用到 towel（毛巾）。'
+        },
+        {
+          num: 7,
+          name: 'Sally',
+          before: 'wants to go to the cinema so she asks her',
+          answer: 'parents',
+          after: 'to drive her there.',
+          zh: '莎莉想要去電影院，所以她請她的父母開車載她去那裡。',
+          tip: 'drive her there（開車載她去）需要會開車的大人，因此選 parents（父母）。'
+        },
+        {
+          num: 8,
+          name: 'Jack',
+          before: 'loves sweet breakfasts so he puts honey on his warm',
+          answer: 'pancake',
+          after: '.',
+          zh: '傑克喜歡吃甜的早餐，所以他在溫熱的鬆餅上淋了蜂蜜。',
+          tip: 'sweet breakfasts（甜的早餐）與 honey（蜂蜜）最常搭配 pancake（鬆餅）。'
+        },
+        {
+          num: 9,
+          name: 'Daisy',
+          before: 'likes climbing high places and sees snow at the top of the',
+          answer: 'mountain',
+          after: '.',
+          zh: '黛西喜歡攀登高處，而且看到山頂上有白雪。',
+          tip: 'climbing high places（攀登高處）與 snow at the top（山頂白雪）指的是 mountain（高山）。'
+        },
+        {
+          num: 10,
+          name: 'Fred',
+          before: 'does not understand the maths question so he asks his',
+          answer: 'teacher',
+          after: 'for help.',
+          zh: '弗雷德看不懂這道數學題，所以他向他的老師尋求協助。',
+          tip: 'does not understand the maths question（看不懂數學題）時在學校會請教 teacher（老師）。'
+        }
+      ]
+    };
+
+    // 應用程式狀態管理
+    let state = {
+      userAnswers: {},        // { sentenceNum: 'word' }
+      activeGapNum: 2,        // 預設選中第 2 題（第 1 題為範例）
+      isChecked: false,
+      inputMode: 'click',     // 'click' | 'type'
+      accent: 'en-GB',        // 'en-GB' | 'en-US'
+      showHints: false
+    };
+
+    // 初始化渲染
+    window.addEventListener('DOMContentLoaded', () => {
+      renderAll();
+    });
+
+    // 切換填答模式：點選模式 vs 拼字挑戰模式
+    function toggleInputMode() {
+      state.inputMode = state.inputMode === 'click' ? 'type' : 'click';
+      const iconEl = document.getElementById('mode-icon');
+      const labelEl = document.getElementById('mode-label');
+      if (state.inputMode === 'click') {
+        iconEl.textContent = '🖱️';
+        labelEl.textContent = 'Click Mode';
+        showFeedback('🖱️ 已切換為「點擊選字模式」：點擊上方圖卡即可填入空格！', 'info');
+      } else {
+        iconEl.textContent = '⌨️';
+        labelEl.textContent = 'Spelling Mode';
+        hideQuickPicker();
+        showFeedback('⌨️ 已切換為「拼字挑戰模式」：請直接在底線空格中輸入英文單字！', 'info');
+      }
+      renderSentences();
+    }
+
+    // 切換英式 / 美式英語發音
+    function toggleAccent() {
+      state.accent = state.accent === 'en-GB' ? 'en-US' : 'en-GB';
+      document.getElementById('accent-flag').textContent = state.accent === 'en-GB' ? '🇬🇧' : '🇺🇸';
+      document.getElementById('accent-label').textContent = state.accent === 'en-GB' ? 'UK English' : 'US English';
+      speakText(state.accent === 'en-GB' ? 'British English' : 'American English');
+    }
+
+    // 顯示/隱藏中文翻譯與解題提示
+    function toggleTranslations() {
+      state.showHints = !state.showHints;
+      document.getElementById('hint-btn-label').textContent = state.showHints ? 'Hide Chinese & Tips' : 'Show Chinese & Tips';
+      renderSentences();
+    }
+
+    // Web Speech API 英語語音朗讀
+    function speakText(text) {
+      if (!('speechSynthesis' in window)) return;
+      window.speechSynthesis.cancel();
+      const utterance = new SpeechSynthesisUtterance(text);
+      utterance.lang = state.accent;
+      utterance.rate = 0.9;
+      utterance.pitch = 1.05;
+      window.speechSynthesis.speak(utterance);
+    }
+
+    // 整體畫面渲染
+    function renderAll() {
+      document.getElementById('sheet-hero').textContent = WORKSHEET_DATA.hero;
+      document.getElementById('sheet-subtitle').textContent = WORKSHEET_DATA.subtitle;
+      document.getElementById('page-number').textContent = WORKSHEET_DATA.pageNumber;
+
+      const scoreBadge = document.getElementById('score-badge');
+      if (!state.isChecked) {
+        scoreBadge.classList.add('hidden');
+        scoreBadge.classList.remove('flex');
+      }
+
+      renderWordBank();
+      renderSentences();
+    }
+
+    // 渲染上方 12 張單字圖卡區
+    function renderWordBank() {
+      const container = document.getElementById('word-bank-grid');
+      const usedWords = new Set(Object.values(state.userAnswers).map(w => w.trim().toLowerCase()));
+
+      container.innerHTML = WORKSHEET_DATA.words.map((item) => {
+        const isUsed = item.isExample || usedWords.has(item.word.toLowerCase());
+
+        return `
+          <div
+            onclick="handleWordCardClick('${item.word}', ${!!item.isExample})"
+            role="button"
+            tabindex="0"
+            aria-label="Word card: ${item.word}"
+            class="vocab-card ${item.stagger || ''} group relative flex flex-col items-center justify-between p-2.5 rounded-2xl w-full cursor-pointer select-none
+              ${item.isExample
+                ? 'is-example bg-slate-100/80 border border-slate-200/80 opacity-85 cursor-default'
+                : isUsed
+                  ? 'bg-sky-50/70 border border-sky-200/90 opacity-75'
+                  : 'bg-white border border-slate-200/90 shadow-sm hover:border-sky-400 hover:shadow-md'
+              }"
+          >
+            <!-- 右上角小喇叭按鈕 -->
+            <button
+              type="button"
+              onclick="event.stopPropagation(); speakText('${item.word}')"
+              title="Listen to '${item.word}'"
+              class="absolute top-1.5 right-1.5 z-10 w-6 h-6 rounded-full bg-white/90 hover:bg-sky-100 text-slate-600 hover:text-sky-700 shadow-2xs flex items-center justify-center text-xs transition opacity-85 group-hover:opacity-100"
+            >
+              🔊
+            </button>
+
+            <!-- 直接從 Gemini_Generated_Image_6zxne06zxne06zxn.jpeg 精準定位切片的插畫區 -->
+            <div
+              class="sprite-thumb w-24 h-24 sm:w-28 sm:h-28 rounded-xl bg-white transition-transform group-hover:scale-105"
+              style="background-position: ${item.bgPos};"
+              role="img"
+              aria-label="${item.word}"
+            ></div>
+
+            <!-- 單字文字（已使用或範例時顯示紅色刪除線） -->
+            <span class="mt-1.5 text-sm sm:text-[15px] font-extrabold tracking-tight ${isUsed ? 'word-crossed' : 'text-slate-800'}">
+              ${item.word}
+            </span>
+          </div>
+        `;
+      }).join('');
+    }
+
+    // 渲染題目句子區
+    function renderSentences() {
+      const container = document.getElementById('sentences-container');
+
+      container.innerHTML = WORKSHEET_DATA.sentences.map((s) => {
+        // 第 1 題示範題
+        if (s.isExample) {
+          const spacedAnswer = s.answer.split('').join(' ');
+          const fullSentence = `${s.name} ${s.before} ${s.answer}${s.after}`;
+          return `
+            <div class="p-3 sm:p-3.5 rounded-2xl bg-rose-50/40 border border-rose-100/80">
+              <div class="flex items-start gap-2.5 sm:gap-3">
+                <span class="font-extrabold text-slate-700 min-w-[1.6rem]">${s.num}.</span>
+                <div class="flex-1">
+                  <p class="leading-relaxed">
+                    <span class="font-extrabold text-[#0072ce]">${s.name}</span>
+                    <span> ${s.before} </span>
+                    <span class="font-extrabold text-[#e03131] px-1 tracking-wide">${spacedAnswer}</span><span>${s.after}</span>
+                    <span class="ml-2 inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-extrabold bg-rose-100 text-rose-700 align-middle">Example</span>
+                    <button
+                      type="button"
+                      onclick="speakText(\`${fullSentence.replace(/"/g, '&quot;')}\`)"
+                      title="Listen to the full sentence"
+                      class="ml-1.5 inline-flex items-center justify-center w-7 h-7 rounded-full bg-slate-100 hover:bg-sky-100 text-slate-600 hover:text-sky-700 text-xs align-middle transition"
+                    >
+                      🔊
+                    </button>
+                  </p>
+                  ${state.showHints ? `
+                    <div class="mt-2 text-xs sm:text-sm text-slate-600 bg-white/90 px-3 py-2 rounded-xl border border-slate-200/70">
+                      <p class="font-bold text-slate-700">🇹🇼 ${s.zh}</p>
+                      <p class="text-sky-700 mt-0.5">💡 ${s.tip}</p>
+                    </div>
+                  ` : ''}
+                </div>
+              </div>
+            </div>
+          `;
+        }
+
+        // 第 2~10 題作答題
+        const currentVal = state.userAnswers[s.num] || '';
+        const isCorrect = state.isChecked && currentVal.trim().toLowerCase() === s.answer.toLowerCase();
+        const isWrong = state.isChecked && !isCorrect;
+        const isActive = !state.isChecked && state.activeGapNum === s.num;
+
+        const spokenSentence = `${s.name} ${s.before} ${currentVal || 'blank'}${s.after}`;
+        const blankPlaceholder = '_ '.repeat(s.answer.length).trim();
+
+        let gapHtml = '';
+        if (state.inputMode === 'type' && !state.isChecked) {
+          gapHtml = `
+            <input
+              type="text"
+              maxlength="${s.answer.length + 2}"
+              value="${currentVal}"
+              onfocus="selectGap(${s.num})"
+              oninput="handleTypingInput(${s.num}, this.value)"
+              placeholder="${blankPlaceholder}"
+              autocomplete="off"
+              spellcheck="false"
+              style="width: ${Math.max(120, s.answer.length * 18)}px"
+              class="spelling-input inline-block px-2 py-0.5 mx-1 text-center font-extrabold text-[#0072ce] bg-sky-50/70 rounded-t-lg focus:outline-none focus:bg-sky-100 placeholder:text-slate-400 placeholder:tracking-normal"
+            />
+          `;
+        } else {
+          let stateClasses = '';
+          if (isCorrect) stateClasses = 'is-correct';
+          else if (isWrong) stateClasses = 'is-wrong';
+          else if (isActive) stateClasses = 'is-active';
+          else if (currentVal) stateClasses = 'is-filled text-[#0072ce]';
+          else stateClasses = 'text-slate-400';
+
+          gapHtml = `
+            <button
+              type="button"
+              onclick="handleGapSlotClick(${s.num})"
+              class="gap-slot inline-flex items-center justify-center px-3 py-0.5 mx-1 rounded-t-lg font-extrabold text-center align-baseline cursor-pointer ${stateClasses} ${currentVal ? 'animate-pop' : ''}"
+            >
+              ${currentVal || `<span class="text-xs font-bold tracking-widest opacity-50">${blankPlaceholder}</span>`}
+            </button>
+          `;
+        }
+
+        return `
+          <div class="p-3 sm:p-3.5 rounded-2xl transition ${isActive ? 'bg-sky-50/60 ring-1 ring-sky-200' : 'hover:bg-slate-50/80'}">
+            <div class="flex items-start gap-2.5 sm:gap-3">
+              <span class="font-extrabold text-slate-700 min-w-[1.6rem]">${s.num}.</span>
+              <div class="flex-1">
+                <p class="leading-relaxed">
+                  <span class="font-extrabold text-[#0072ce]">${s.name}</span>
+                  <span> ${s.before} </span>
+                  ${gapHtml}<span>${s.after}</span>
+
+                  ${isCorrect ? `<span class="ml-1.5 inline-flex items-center text-emerald-600 font-extrabold text-sm">✔️</span>` : ''}
+                  ${isWrong ? `
+                    <span class="ml-1.5 inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-emerald-100 text-emerald-800 text-xs sm:text-sm font-extrabold">
+                      ❌ → ${s.answer}
+                    </span>
+                  ` : ''}
+
+                  <button
+                    type="button"
+                    onclick="speakText(\`${spokenSentence.replace(/"/g, '&quot;')}\`)"
+                    title="Listen to sentence #${s.num}"
+                    class="ml-1.5 inline-flex items-center justify-center w-7 h-7 rounded-full bg-slate-100 hover:bg-sky-100 text-slate-600 hover:text-sky-700 text-xs align-middle transition"
+                  >
+                    🔊
+                  </button>
+                </p>
+
+                ${(state.showHints || state.isChecked) ? `
+                  <div class="mt-2 text-xs sm:text-sm text-slate-600 bg-white px-3 py-2 rounded-xl border border-slate-200/80 shadow-2xs">
+                    <p class="font-bold text-slate-700">🇹🇼 ${s.zh}</p>
+                    <p class="text-sky-700 mt-0.5">💡 ${s.tip}</p>
+                  </div>
+                ` : ''}
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    // 點擊某個句子空格
+    function handleGapSlotClick(num) {
+      if (state.isChecked) return;
+      if (state.activeGapNum === num && state.userAnswers[num]) {
+        delete state.userAnswers[num];
+        renderWordBank();
+        renderSentences();
+        if (state.inputMode === 'click') showQuickPicker(num);
+        return;
+      }
+      selectGap(num);
+    }
+
+    function selectGap(num) {
+      if (state.isChecked) return;
+      state.activeGapNum = num;
+      renderSentences();
+      if (state.inputMode === 'click') {
+        showQuickPicker(num);
+      }
+    }
+
+    // 點擊上方單字圖卡
+    function handleWordCardClick(word, isExample) {
+      speakText(word);
+      if (isExample || state.isChecked) return;
+
+      const existingEntry = Object.entries(state.userAnswers).find(
+        ([, val]) => val.toLowerCase() === word.toLowerCase()
+      );
+      if (existingEntry) {
+        const [foundNum] = existingEntry;
+        delete state.userAnswers[foundNum];
+        state.activeGapNum = Number(foundNum);
+        renderWordBank();
+        renderSentences();
+        if (state.inputMode === 'click') showQuickPicker(state.activeGapNum);
+        return;
+      }
+
+      let targetNum = state.activeGapNum;
+      const editableNums = WORKSHEET_DATA.sentences.filter(s => !s.isExample).map(s => s.num);
+
+      if (!targetNum || !editableNums.includes(targetNum)) {
+        targetNum = editableNums.find(n => !state.userAnswers[n]) || editableNums[0];
+      }
+
+      state.userAnswers[targetNum] = word;
+
+      const nextEmpty = editableNums.find(n => n > targetNum && !state.userAnswers[n])
+        || editableNums.find(n => !state.userAnswers[n]);
+      if (nextEmpty) {
+        state.activeGapNum = nextEmpty;
+        if (state.inputMode === 'click') showQuickPicker(nextEmpty);
+      } else {
+        hideQuickPicker();
+      }
+
+      renderWordBank();
+      renderSentences();
+    }
+
+    // 拼字模式下的即時輸入處理
+    function handleTypingInput(num, value) {
+      if (state.isChecked) return;
+      if (value.trim() === '') {
+        delete state.userAnswers[num];
+      } else {
+        state.userAnswers[num] = value.trim();
+      }
+      renderWordBank();
+    }
+
+    // 顯示底部快速選字浮動條
+    function showQuickPicker(num) {
+      const usedWords = new Set(Object.values(state.userAnswers).map(w => w.toLowerCase()));
+      const availableWords = WORKSHEET_DATA.words.filter(w => !w.isExample && !usedWords.has(w.word.toLowerCase()));
+
+      const bar = document.getElementById('quick-picker-bar');
+      const prompt = document.getElementById('picker-prompt');
+      const chips = document.getElementById('picker-chips');
+
+      prompt.textContent = `Gap #${num}:`;
+      chips.innerHTML = availableWords.map(w => `
+        <button
+          type="button"
+          onclick="handleWordCardClick('${w.word}', false)"
+          class="px-3 py-1 rounded-xl bg-slate-800 hover:bg-sky-600 text-white text-xs font-extrabold border border-slate-600 transition whitespace-nowrap"
+        >
+          ${w.word}
+        </button>
+      `).join('');
+
+      bar.classList.remove('hidden');
+    }
+
+    function hideQuickPicker() {
+      document.getElementById('quick-picker-bar').classList.add('hidden');
+    }
+
+    function clearActiveGap() {
+      if (!state.activeGapNum || state.isChecked) return;
+      delete state.userAnswers[state.activeGapNum];
+      renderWordBank();
+      renderSentences();
+      showQuickPicker(state.activeGapNum);
+    }
+
+    // 批改對答案
+    function checkAnswers() {
+      const questions = WORKSHEET_DATA.sentences.filter(s => !s.isExample);
+      const answeredCount = questions.filter(q => (state.userAnswers[q.num] || '').trim() !== '').length;
+
+      if (answeredCount < questions.length) {
+        showFeedback(`📝 還有 ${questions.length - answeredCount} 個空格尚未填寫喔！請填完所有題目再對答案。`, 'warning');
+        return;
+      }
+
+      state.isChecked = true;
+      hideQuickPicker();
+
+      let correctCount = 0;
+      questions.forEach(q => {
+        const userAns = (state.userAnswers[q.num] || '').trim().toLowerCase();
+        if (userAns === q.answer.toLowerCase()) {
+          correctCount++;
+        }
+      });
+
+      const scoreBadge = document.getElementById('score-badge');
+      const scoreText = document.getElementById('score-text');
+      scoreText.textContent = `${correctCount} / ${questions.length}`;
+      scoreBadge.classList.remove('hidden');
+      scoreBadge.classList.add('flex');
+
+      renderSentences();
+
+      if (correctCount === questions.length) {
+        launchConfetti();
+        speakText('Fantastic! Full marks! You are a Cambridge Movers star!');
+        showFeedback(`🏆 太厲害了！全對 ${questions.length}/${questions.length} 滿分！你已經完全掌握這組 Cambridge Movers 單字囉！`, 'success');
+      } else {
+        speakText(`Good effort! You got ${correctCount} out of ${questions.length}.`);
+        showFeedback(`🌟 完成批改！你答對了 ${correctCount} / ${questions.length} 題，下方已自動展開中文翻譯與解題提示！`, 'info');
+      }
+    }
+
+    // 滿分慶祝彩帶動畫
+    function launchConfetti() {
+      const canvas = document.getElementById('confetti-canvas');
+      if (!canvas) return;
+      canvas.classList.remove('hidden');
+      canvas.width = window.innerWidth;
+      canvas.height = window.innerHeight;
+      const ctx = canvas.getContext('2d');
+
+      const colors = ['#0072ce', '#b57edc', '#facc15', '#22c55e', '#f43f5e', '#38bdf8'];
+      const pieces = Array.from({ length: 110 }, () => ({
+        x: Math.random() * canvas.width,
+        y: Math.random() * canvas.height - canvas.height,
+        w: 8 + Math.random() * 7,
+        h: 5 + Math.random() * 5,
+        color: colors[Math.floor(Math.random() * colors.length)],
+        vy: 2.5 + Math.random() * 3.5,
+        vx: (Math.random() - 0.5) * 2.5,
+        rot: Math.random() * Math.PI * 2,
+        vRot: (Math.random() - 0.5) * 0.15
+      }));
+
+      let frames = 0;
+      function animateConfetti() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        pieces.forEach(p => {
+          p.x += p.vx;
+          p.y += p.vy;
+          p.rot += p.vRot;
+          ctx.save();
+          ctx.translate(p.x, p.y);
+          ctx.rotate(p.rot);
+          ctx.fillStyle = p.color;
+          ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
+          ctx.restore();
+        });
+        frames++;
+        if (frames < 160) {
+          requestAnimationFrame(animateConfetti);
+        } else {
+          canvas.classList.add('hidden');
+        }
+      }
+      animateConfetti();
+    }
+
+    // 重新開始練習
+    function resetWorksheet() {
+      state.userAnswers = {};
+      state.activeGapNum = 2;
+      state.isChecked = false;
+      hideFeedback();
+      hideQuickPicker();
+      renderAll();
+    }
+
+    // 內嵌提示橫幅控制
+    function showFeedback(msg, type = 'info') {
+      const banner = document.getElementById('feedback-banner');
+      const emojiEl = document.getElementById('feedback-emoji');
+      const msgEl = document.getElementById('feedback-message');
+
+      banner.className = 'mt-5 p-4 rounded-2xl border text-sm font-bold flex items-center justify-between gap-3 animate-pop';
+      if (type === 'success') {
+        banner.classList.add('bg-emerald-50', 'border-emerald-300', 'text-emerald-900');
+        emojiEl.textContent = '🎉';
+      } else if (type === 'warning') {
+        banner.classList.add('bg-amber-50', 'border-amber-300', 'text-amber-900');
+        emojiEl.textContent = '💡';
+      } else {
+        banner.classList.add('bg-sky-50', 'border-sky-300', 'text-sky-900');
+        emojiEl.textContent = '✨';
+      }
+
+      msgEl.textContent = msg;
+      banner.classList.remove('hidden');
+    }
+
+    function hideFeedback() {
+      document.getElementById('feedback-banner').classList.add('hidden');
+    }
+  </script>
+</body>
+</html>
