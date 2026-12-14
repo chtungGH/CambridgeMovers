@@ -1,0 +1,1264 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Cambridge Movers - Interactive Reading & Vocabulary Worksheet</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@600;700&family=Nunito:ital,wght@0,500;0,600;0,700;0,800;1,600&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --paper-bg: #fffdf9;
+      --cambridge-blue: #0072ce;
+      --cambridge-purple: #b87fd6;
+      --example-red: #e03131;
+    }
+
+    body {
+      font-family: 'Nunito', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: #eef2f6;
+      background-image: radial-gradient(#cbd5e1 1px, transparent 1px);
+      background-size: 20px 20px;
+      color: #1e293b;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    /* 還原原圖紫色立體黑框「Hello!」標題質感 */
+    .cambridge-hero-title {
+      font-family: 'Fredoka', 'Nunito', sans-serif;
+      color: #b57edc;
+      -webkit-text-stroke: 2.2px #1e293b;
+      text-shadow: 3px 3px 0px rgba(30, 41, 59, 0.14);
+      letter-spacing: 0.02em;
+    }
+
+    /* 紙本學習單陰影與質感 */
+    .worksheet-sheet {
+      background-color: var(--paper-bg);
+      box-shadow: 0 12px 32px -4px rgba(15, 23, 42, 0.12), 0 0 0 1px rgba(15, 23, 42, 0.06);
+    }
+
+    /* 紅色刪除線（範例與已選單字紅線） */
+    .word-crossed {
+      position: relative;
+      color: #64748b;
+    }
+    .word-crossed::after {
+      content: '';
+      position: absolute;
+      left: -4px;
+      right: -4px;
+      top: 52%;
+      height: 2.5px;
+      background-color: #e03131;
+      border-radius: 2px;
+      transform: rotate(-2deg);
+      pointer-events: none;
+    }
+
+    /* 5x3 網格底圖切片（background-image 由 JS 依單元動態抽換） */
+    .sprite-thumb {
+      background-repeat: no-repeat;
+      background-size: 565% 342%;
+    }
+
+    /* Part 1 拼字空格底線效果 */
+    .spelling-input {
+      letter-spacing: 0.25em;
+      font-variant-numeric: tabular-nums;
+      background-image: repeating-linear-gradient(
+        to right,
+        #475569 0px,
+        #475569 10px,
+        transparent 10px,
+        transparent 16px
+      );
+      background-position: bottom;
+      background-size: 100% 2.5px;
+      background-repeat: no-repeat;
+    }
+
+    /* 圖卡懸浮與選取動效 */
+    .vocab-card {
+      transition: transform 0.18s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.18s ease, opacity 0.2s ease;
+    }
+    .vocab-card:hover:not(.is-example) {
+      transform: translateY(-4px) scale(1.03);
+    }
+    .vocab-card:active:not(.is-example) {
+      transform: scale(0.97);
+    }
+
+    /* Part 1 句子底線空格樣式 */
+    .gap-slot {
+      min-width: 112px;
+      border-bottom: 2.5px dashed #475569;
+      transition: all 0.2s ease;
+    }
+    .gap-slot.is-active {
+      border-bottom: 3px solid #0072ce;
+      background-color: #e0f2fe;
+      box-shadow: 0 2px 8px rgba(0, 114, 206, 0.18);
+    }
+    .gap-slot.is-filled {
+      border-bottom: 2.5px solid #0072ce;
+    }
+    .gap-slot.is-correct {
+      border-bottom: 2.5px solid #16a34a;
+      background-color: #dcfce7;
+      color: #15803d;
+    }
+    .gap-slot.is-wrong {
+      border-bottom: 2.5px solid #dc2626;
+      background-color: #fee2e2;
+      color: #b91c1c;
+    }
+
+    /* Part 2 Who's who 字母格樣式 */
+    .letter-box {
+      width: 28px;
+      height: 34px;
+      border-bottom: 2.5px solid #475569;
+      text-align: center;
+      font-weight: 800;
+      font-size: 1.05rem;
+      border-radius: 6px 6px 0 0;
+      transition: all 0.15s ease;
+    }
+    .letter-box:focus {
+      outline: none;
+      border-bottom-color: #0072ce;
+      background-color: #e0f2fe;
+    }
+
+    @keyframes popIn {
+      0% { transform: scale(0.85); opacity: 0.4; }
+      70% { transform: scale(1.06); }
+      100% { transform: scale(1); opacity: 1; }
+    }
+    .animate-pop {
+      animation: popIn 0.24s ease-out forwards;
+    }
+  </style>
+</head>
+<body class="min-h-screen py-4 px-2 sm:py-8 sm:px-6">
+
+  <!-- 頂部互動控制列 -->
+  <div class="max-w-4xl mx-auto mb-4 flex flex-wrap items-center justify-between gap-2 bg-white/90 backdrop-blur-md px-4 py-2.5 rounded-2xl shadow-sm border border-slate-200/80">
+    <div class="flex items-center gap-2">
+      <span class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-extrabold bg-sky-100 text-sky-800 tracking-wide">
+        Cambridge A1 Movers
+      </span>
+      <span id="top-unit-title" class="text-xs font-bold text-slate-600 hidden sm:inline">
+        Mock Test 002 • Hello!
+      </span>
+    </div>
+
+    <div class="flex flex-wrap items-center gap-2">
+      <!-- 作答模式切換（僅 Part 1 有效） -->
+      <button id="btn-mode-toggle" onclick="toggleInputMode()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100 transition" title="Switch between Click-to-Fill and Spelling Typing mode">
+        <span id="mode-icon">🖱️</span>
+        <span id="mode-label">Click Mode</span>
+      </button>
+
+      <!-- 英式 / 美式發音切換 -->
+      <button id="btn-accent-toggle" onclick="toggleAccent()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-indigo-50 text-indigo-800 border border-indigo-200 hover:bg-indigo-100 transition" title="Switch TTS Pronunciation Accent">
+        <span id="accent-flag">🇬🇧</span>
+        <span id="accent-label">UK English</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- 模擬 Cambridge Movers 教科書紙本學習單主體 -->
+  <main class="worksheet-sheet max-w-4xl mx-auto rounded-3xl px-5 py-7 sm:px-12 sm:py-10 relative overflow-hidden">
+    
+    <!-- 頁首標題區 -->
+    <header class="mb-5 sm:mb-6">
+      <div class="flex items-start justify-between gap-4">
+        <div>
+          <h1 id="sheet-hero" class="cambridge-hero-title text-5xl sm:text-6xl font-bold select-none mb-2">
+            Hello!
+          </h1>
+          <h2 id="sheet-subtitle" class="text-xl sm:text-2xl font-extrabold text-[#0072ce] tracking-tight mb-2">
+            What are the Movers doing today?
+          </h2>
+        </div>
+
+        <!-- 成績徽章（批改後顯示） -->
+        <div id="score-badge" class="hidden flex-col items-center justify-center bg-emerald-50 border-2 border-emerald-400 text-emerald-800 px-4 py-2 rounded-2xl shadow-sm animate-pop">
+          <span id="score-part-label" class="text-[11px] font-extrabold uppercase tracking-wider text-emerald-600">Part 1 Score</span>
+          <span id="score-text" class="text-2xl font-black leading-none mt-0.5">12 / 12</span>
+        </div>
+      </div>
+
+      <p id="part-instruction" class="text-slate-700 text-sm sm:text-base leading-relaxed font-semibold max-w-2xl">
+        Read all about our busy Movers. Look at the pictures below, then read the sentences and choose the correct words for the gaps.
+      </p>
+    </header>
+
+    <!-- 共用 15 格單字圖卡展示區（同單元內 Part 1 與 Part 2 共用同一張底圖，切換單元才抽換） -->
+    <section aria-label="Picture Word Bank" class="mb-6 sm:mb-8 bg-slate-50/80 rounded-2xl p-3.5 sm:p-5 border border-slate-200/80">
+      <div class="flex items-center justify-between mb-3">
+        <span class="text-xs font-extrabold uppercase tracking-wider text-slate-500">
+          Picture Word Bank (15 Words)
+        </span>
+        <button type="button" onclick="toggleWordBankCollapse()" id="btn-collapse-bank" class="text-xs font-bold text-sky-700 hover:text-sky-900">
+          🔼 收合圖庫
+        </button>
+      </div>
+      <div id="word-bank-grid" class="grid grid-cols-3 sm:grid-cols-5 gap-2.5 sm:gap-4 items-end justify-items-center">
+        <!-- 由 JS 動態渲染 15 張圖卡 -->
+      </div>
+    </section>
+
+    <!-- Part 1 / Part 2 雙題型分頁切換列 -->
+    <div class="mb-6 flex flex-wrap items-center gap-2 border-b-2 border-slate-200 pb-3">
+      <button
+        id="tab-part1"
+        onclick="switchPart('part1')"
+        class="px-4 py-2.5 rounded-xl text-sm font-extrabold transition flex items-center gap-2 bg-[#0072ce] text-white shadow-sm"
+      >
+        <span>✏️ Part 1: Fill in the Blanks (1–13)</span>
+      </button>
+
+      <button
+        id="tab-part2"
+        onclick="switchPart('part2')"
+        class="px-4 py-2.5 rounded-xl text-sm font-extrabold transition flex items-center gap-2 bg-slate-100 text-slate-700 hover:bg-slate-200"
+      >
+        <span>🕵️ Part 2: Who's who? (1–13)</span>
+      </button>
+    </div>
+
+    <!-- ==================== PART 1: 13 題句子填空 ==================== -->
+    <section id="section-part1" aria-label="Fill in the gaps sentences" class="space-y-4 sm:space-y-4 text-base sm:text-[17.5px] leading-relaxed font-semibold text-slate-800">
+      <div id="sentences-container" class="space-y-3.5 sm:space-y-4">
+        <!-- 由 JS 動態渲染第 1~13 題 -->
+      </div>
+    </section>
+
+    <!-- ==================== PART 2: WHO'S WHO? 人物順序拼字 ==================== -->
+    <section id="section-part2" aria-label="Who's who puzzle" class="hidden">
+      <div class="mb-5 p-4 rounded-2xl bg-sky-50/80 border border-sky-200/80">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div>
+            <h3 class="text-lg font-extrabold text-[#0072ce]">Who's who?</h3>
+            <p class="text-xs sm:text-sm font-semibold text-slate-700 mt-0.5">
+              Look at the 13 sentences in Part 1. Which order are the Movers in? Write the correct letters in the gaps below.
+            </p>
+          </div>
+          <button
+            type="button"
+            onclick="toggleReferenceDrawer()"
+            class="shrink-0 px-3 py-1.5 rounded-xl bg-white hover:bg-sky-100 text-[#0072ce] border border-sky-300 text-xs font-extrabold transition"
+          >
+            👀 <span id="ref-drawer-label">顯示第 1–13 句參考線索</span>
+          </button>
+        </div>
+
+        <!-- 可折疊的 1–13 句順序參考列表（方便孩子對照順序，不需來回切分頁） -->
+        <div id="reference-sentences-drawer" class="hidden mt-3 pt-3 border-t border-sky-200/80 grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-xs text-slate-700">
+          <!-- 由 JS 動態填入 -->
+        </div>
+      </div>
+
+      <!-- 雙欄排版的 13 位 Mover 字母拼字格（完全對齊第 5 頁課本順序與提示字母） -->
+      <div id="whoswho-grid" class="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-4 bg-white p-4 sm:p-6 rounded-2xl border border-slate-200/80">
+        <!-- 由 JS 動態渲染 -->
+      </div>
+    </section>
+
+    <!-- 底部操作按鈕與即時回饋區 -->
+    <footer class="mt-9 pt-6 border-t border-slate-200 flex flex-col sm:flex-row items-center justify-between gap-4">
+      <div class="flex flex-wrap items-center gap-3 w-full sm:w-auto justify-center sm:justify-start">
+        <button id="btn-check" onclick="checkCurrentPart()" class="px-6 py-3 rounded-2xl bg-[#0072ce] hover:bg-sky-700 active:scale-95 text-white font-extrabold text-sm sm:text-base shadow-md shadow-sky-600/20 transition flex items-center gap-2">
+          <span>✅ Check Answers</span>
+        </button>
+
+        <button id="btn-reset" onclick="resetCurrentPart()" class="px-5 py-3 rounded-2xl bg-slate-100 hover:bg-slate-200 active:scale-95 text-slate-700 font-bold text-sm sm:text-base transition flex items-center gap-2">
+          <span>🔄 Reset</span>
+        </button>
+
+        <button id="btn-toggle-hints" onclick="toggleTranslations()" class="px-4 py-3 rounded-2xl bg-purple-50 hover:bg-purple-100 text-purple-800 border border-purple-200 font-bold text-xs sm:text-sm transition flex items-center gap-1.5">
+          <span>📖</span>
+          <span id="hint-btn-label">Show Chinese & Tips</span>
+        </button>
+      </div>
+
+      <!-- 模擬教科書左下/右下頁碼 -->
+      <div class="flex items-center gap-3 text-slate-400 font-extrabold text-sm select-none">
+        <span id="footer-unit-label">Fun for Movers • Unit 1</span>
+        <span id="page-number" class="inline-flex items-center justify-center w-9 h-8 rounded-full bg-slate-100 text-slate-700 text-xs">4–5</span>
+      </div>
+    </footer>
+
+    <!-- 內嵌溫和提示訊息橫幅 -->
+    <div id="feedback-banner" class="hidden mt-5 p-4 rounded-2xl border text-sm font-bold flex items-center justify-between gap-3 animate-pop">
+      <div class="flex items-center gap-2.5">
+        <span id="feedback-emoji" class="text-2xl">🎉</span>
+        <span id="feedback-message">Great job!</span>
+      </div>
+      <button onclick="hideFeedback()" class="text-xs opacity-70 hover:opacity-100 px-2 py-1">✕</button>
+    </div>
+
+    <!-- 滿分慶祝彩帶畫布 -->
+    <canvas id="confetti-canvas" class="pointer-events-none fixed inset-0 w-full h-full z-50 hidden"></canvas>
+
+  </main>
+
+  <!-- Part 1 點選空格時出現的快速選字浮動條 -->
+  <div id="quick-picker-bar" class="fixed bottom-3 left-1/2 -translate-x-1/2 z-40 hidden max-w-[95vw] bg-slate-900/95 text-white px-3 py-2.5 rounded-2xl shadow-xl backdrop-blur-md border border-slate-700">
+    <div class="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5">
+      <span id="picker-prompt" class="text-xs font-bold text-sky-300 whitespace-nowrap pl-1">Gap #2:</span>
+      <div id="picker-chips" class="flex items-center gap-1.5">
+        <!-- 動態填入可用單字按鈕 -->
+      </div>
+      <button onclick="clearActiveGap()" class="ml-1 px-2.5 py-1 rounded-lg bg-rose-500/20 text-rose-300 hover:bg-rose-500/30 text-xs font-bold whitespace-nowrap">
+        Clear
+      </button>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * 5x3 網格通用座標（適用於所有依照 5欄×3列 圓角方框標準生成的單元底圖）
+     */
+    const GRID_5X3_POSITIONS = [
+      // Row 1
+      '3.8% 6.5%',  '26.9% 6.5%',  '50.0% 6.5%',  '73.1% 6.5%',  '96.2% 6.5%',
+      // Row 2
+      '3.8% 50.0%', '26.9% 50.0%', '50.0% 50.0%', '73.1% 50.0%', '96.2% 50.0%',
+      // Row 3
+      '3.8% 93.5%', '26.9% 93.5%', '50.0% 93.5%', '73.1% 93.5%', '96.2% 93.5%'
+    ];
+
+    /**
+     * 模組化單元資料庫：未來新增單元時只需在此新增並更換 spriteUrl 即可自動抽換底圖與題庫
+     */
+    const UNITS_DATA = {
+      moverTest002: {
+        title: 'Mock Test 002 • Hello!',
+        footerLabel: 'Fun for Movers • Unit 1',
+        pageNumber: '4–5',
+        hero: 'Hello!',
+        subtitle: 'What are the Movers doing today?',
+        // 同單元內 Part 1 與 Part 2 共用此底圖；切換單元時自動抽換
+        spriteUrl: 'https://github.com/chtungGH/CambridgeMovers/raw/main/images/MoverTest002.jpeg',
+        // 15 個單字（完全對應 MoverTest002.jpeg 的 5×3 順序）
+        words: [
+          { id: 'helmet',       word: 'helmet',       posIdx: 0,  isExample: true,  stagger: 'sm:-translate-y-1' },
+          { id: 'sweater',      word: 'sweater',      posIdx: 1,  isExample: false, stagger: 'sm:translate-y-1' },
+          { id: 'guitar',       word: 'guitar',       posIdx: 2,  isExample: false, stagger: 'sm:-translate-y-1' },
+          { id: 'dolphin',      word: 'dolphin',      posIdx: 3,  isExample: false, stagger: 'sm:translate-y-1' },
+          { id: 'library',      word: 'library',      posIdx: 4,  isExample: false, stagger: 'sm:-translate-y-1' },
+          { id: 'sandwich',     word: 'sandwich',     posIdx: 5,  isExample: false, stagger: 'sm:translate-y-1' },
+          { id: 'lion',         word: 'lion',         posIdx: 6,  isExample: false, stagger: 'sm:-translate-y-1' },
+          { id: 'coat',         word: 'coat',         posIdx: 7,  isExample: false, stagger: 'sm:translate-y-1' },
+          { id: 'cd',           word: 'CD',           posIdx: 8,  isExample: false, stagger: 'sm:-translate-y-1' },
+          { id: 'countryside',  word: 'countryside',  posIdx: 9,  isExample: false, stagger: 'sm:translate-y-1' },
+          { id: 'internet',     word: 'internet',     posIdx: 10, isExample: false, stagger: 'sm:-translate-y-1' },
+          { id: 'hospital',     word: 'hospital',     posIdx: 11, isExample: false, stagger: 'sm:translate-y-1' },
+          { id: 'grandparents', word: 'grandparents', posIdx: 12, isExample: false, stagger: 'sm:-translate-y-1' },
+          { id: 'pirate',       word: 'pirate',       posIdx: 13, isExample: false, stagger: 'sm:translate-y-1' },
+          { id: 'mountain',     word: 'mountain',     posIdx: 14, isExample: false, stagger: 'sm:-translate-y-1' }
+        ],
+        // Part 1: 1 題範例 + 12 題作答（第 7~13 題完全還原課本第 5 頁原句）
+        sentences: [
+          {
+            num: 1,
+            name: 'Charlie',
+            before: 'is riding his new bike so he puts on his red',
+            answer: 'helmet',
+            after: '.',
+            isExample: true,
+            zh: '查理正在騎他的新腳踏車，所以他戴上他的紅色安全帽。',
+            tip: 'riding his new bike（騎新腳踏車）時為了安全要戴 helmet（安全帽）。'
+          },
+          {
+            num: 2,
+            name: 'Daisy',
+            before: 'is cold in the garden so she puts on her warm',
+            answer: 'sweater',
+            after: '.',
+            zh: '黛西在花園裡覺得冷，所以她穿上溫暖的毛衣。',
+            tip: 'cold（冷）與 warm（溫暖的）搭配衣物類單字 sweater（毛衣）。'
+          },
+          {
+            num: 3,
+            name: 'Fred',
+            before: 'loves music and plays his new',
+            answer: 'guitar',
+            after: 'every evening.',
+            zh: '弗雷德喜歡音樂，每天晚上都會彈他的新吉他。',
+            tip: 'loves music（喜歡音樂）與 plays（彈奏）搭配樂器 guitar（吉他）。'
+          },
+          {
+            num: 4,
+            name: 'Jack',
+            before: 'is at the zoo and watches a clever',
+            answer: 'dolphin',
+            after: 'jumping out of the water.',
+            zh: '傑克在動物園裡看著一隻聰明的海豚跳出水面。',
+            tip: 'jumping out of the water（跳出水面）的水中動物是 dolphin（海豚）。'
+          },
+          {
+            num: 5,
+            name: 'Jane',
+            before: 'needs some books for her homework so she walks to the',
+            answer: 'library',
+            after: '.',
+            zh: '珍做功課需要一些書，所以她走路去圖書館。',
+            tip: 'needs some books（需要一些書）最適合前往的地點是 library（圖書館）。'
+          },
+          {
+            num: 6,
+            name: 'Jim',
+            before: 'is very hungry after school so he eats a big cheese',
+            answer: 'sandwich',
+            after: '.',
+            zh: '吉姆放學後非常餓，所以他吃了一個大起司三明治。',
+            tip: 'hungry（餓）與 cheese（起司）搭配可食用的 sandwich（三明治）。'
+          },
+          {
+            num: 7,
+            name: 'Zoe',
+            before: 'is afraid and frightened of the noisy',
+            answer: 'lion',
+            after: '.',
+            zh: '柔伊很害怕這隻吵鬧的獅子。',
+            tip: 'afraid and frightened（害怕）與 noisy（吵鬧吼叫的）搭配猛獸 lion（獅子）。'
+          },
+          {
+            num: 8,
+            name: 'Lily',
+            before: 'is going to the cinema so she gets dressed in her black',
+            answer: 'coat',
+            after: '.',
+            zh: '莉莉要去電影院，所以她穿上了她的黑色大衣。',
+            tip: 'gets dressed in her black...（穿上她的黑色……）搭配衣物 coat（大衣）。'
+          },
+          {
+            num: 9,
+            name: 'Mary',
+            before: 'always likes going shopping and today she will buy a',
+            answer: 'CD',
+            after: '.',
+            zh: '瑪麗總是很喜歡去逛街購物，今天她要買一張光碟。',
+            tip: 'buy a...（買一個……，2個字母）對應圖庫中的 CD（光碟）。'
+          },
+          {
+            num: 10,
+            name: 'Paul',
+            before: 'is going to have a picnic in the',
+            answer: 'countryside',
+            after: '.',
+            zh: '保羅要去鄉間郊外野餐。',
+            tip: 'have a picnic（野餐）最適合的戶外自然環境是 countryside（鄉間／郊區）。'
+          },
+          {
+            num: 11,
+            name: 'Peter',
+            before: 'is clever and likes doing his homework using the',
+            answer: 'internet',
+            after: '.',
+            zh: '彼得非常聰明，喜歡使用網路來做功課。',
+            tip: 'using the...（使用……）查資料做功課，對應圖庫中的 internet（網際網路）。'
+          },
+          {
+            num: 12,
+            name: 'Sally',
+            before: 'would like to see her aunt in the',
+            answer: 'hospital',
+            after: '.',
+            zh: '莎莉想去醫院探望她的阿姨。',
+            tip: 'see her aunt in the...（去……探望阿姨）對應圖庫建築物 hospital（醫院）。'
+          },
+          {
+            num: 13,
+            name: 'Vicky',
+            before: 'will quickly cook pasta for her hungry',
+            answer: 'grandparents',
+            after: '.',
+            zh: '薇琪很快就會為她肚子餓的祖父母煮義大利麵。',
+            tip: 'cook pasta for her hungry...（為她肚子餓的……煮麵）對應圖庫人物 grandparents（祖父母）。'
+          }
+        ],
+        // Part 2: Who's who? 排列順序與字母遮罩完全對齊第 5 頁截圖（1 表示已給提示字母，0 表示空格）
+        whosWhoLayout: [
+          // 左欄（7 題）
+          { orderLabel: 'Eighth Mover',     moverNum: 8,  name: 'Charlie_ref', actualName: 'Lily',    mask: [1,1,1,1],       isExample: true },
+          { orderLabel: 'Second Mover',     moverNum: 2,  actualName: 'Daisy',   mask: [0,0,0,0,1],     isExample: false },
+          { orderLabel: 'Ninth Mover',      moverNum: 9,  actualName: 'Mary',    mask: [0,1,0,0],       isExample: false },
+          { orderLabel: 'Twelfth Mover',    moverNum: 12, actualName: 'Sally',   mask: [0,0,1,0,0],     isExample: false },
+          { orderLabel: 'Third Mover',      moverNum: 3,  actualName: 'Fred',    mask: [0,1,0,0],       isExample: false },
+          { orderLabel: 'First Mover',      moverNum: 1,  actualName: 'Charlie', mask: [0,1,0,0,0,0,0], isExample: false },
+          { orderLabel: 'Fifth Mover',      moverNum: 5,  actualName: 'Jane',    mask: [0,0,0,1],       isExample: false },
+          // 右欄（6 題）
+          { orderLabel: 'Fourth Mover',     moverNum: 4,  actualName: 'Jack',    mask: [0,0,1,0],       isExample: false },
+          { orderLabel: 'Sixth Mover',      moverNum: 6,  actualName: 'Jim',     mask: [0,1,0],         isExample: false },
+          { orderLabel: 'Thirteenth Mover', moverNum: 13, actualName: 'Vicky',   mask: [0,0,0,1,0],     isExample: false },
+          { orderLabel: 'Tenth Mover',      moverNum: 10, actualName: 'Paul',    mask: [0,0,1,0],       isExample: false },
+          { orderLabel: 'Eleventh Mover',   moverNum: 11, actualName: 'Peter',   mask: [0,1,0,0,0],     isExample: false },
+          { orderLabel: 'Seventh Mover',    moverNum: 7,  actualName: 'Zoe',     mask: [0,1,0],         isExample: false }
+        ]
+      }
+    };
+
+    // 應用程式狀態管理
+    let state = {
+      currentUnitKey: 'moverTest002',
+      activePart: 'part1',       // 'part1' | 'part2'
+      part1Answers: {},          // { sentenceNum: 'word' }
+      part2Letters: {},          // { `${moverNum}_${charIdx}`: 'a' }
+      activeGapNum: 2,
+      part1Checked: false,
+      part2Checked: false,
+      inputMode: 'click',        // 'click' | 'type'
+      accent: 'en-GB',           // 'en-GB' | 'en-US'
+      showHints: false,
+      wordBankCollapsed: false
+    };
+
+    function getUnit() {
+      return UNITS_DATA[state.currentUnitKey];
+    }
+
+    // 初始化渲染
+    window.addEventListener('DOMContentLoaded', () => {
+      renderAll();
+    });
+
+    // 切換 Part 1 與 Part 2 題型（共用同一張圖庫底圖）
+    function switchPart(part) {
+      state.activePart = part;
+      const tab1 = document.getElementById('tab-part1');
+      const tab2 = document.getElementById('tab-part2');
+      const sec1 = document.getElementById('section-part1');
+      const sec2 = document.getElementById('section-part2');
+      const modeBtn = document.getElementById('btn-mode-toggle');
+      const instr = document.getElementById('part-instruction');
+
+      hideFeedback();
+      hideQuickPicker();
+
+      if (part === 'part1') {
+        tab1.className = 'px-4 py-2.5 rounded-xl text-sm font-extrabold transition flex items-center gap-2 bg-[#0072ce] text-white shadow-sm';
+        tab2.className = 'px-4 py-2.5 rounded-xl text-sm font-extrabold transition flex items-center gap-2 bg-slate-100 text-slate-700 hover:bg-slate-200';
+        sec1.classList.remove('hidden');
+        sec2.classList.add('hidden');
+        modeBtn.classList.remove('hidden');
+        instr.textContent = 'Read all about our busy Movers. Look at the pictures below, then read the sentences and choose the correct words for the gaps.';
+      } else {
+        tab2.className = 'px-4 py-2.5 rounded-xl text-sm font-extrabold transition flex items-center gap-2 bg-[#0072ce] text-white shadow-sm';
+        tab1.className = 'px-4 py-2.5 rounded-xl text-sm font-extrabold transition flex items-center gap-2 bg-slate-100 text-slate-700 hover:bg-slate-200';
+        sec2.classList.remove('hidden');
+        sec1.classList.add('hidden');
+        modeBtn.classList.add('hidden');
+        instr.textContent = "Who's who? Look back at the order of the Movers in sentences 1 to 13, then complete each Mover's name.";
+      }
+
+      updateScoreBadge();
+      renderWordBank();
+      renderSentences();
+      renderWhosWho();
+    }
+
+    // 收合 / 展開上方單字圖庫
+    function toggleWordBankCollapse() {
+      state.wordBankCollapsed = !state.wordBankCollapsed;
+      const grid = document.getElementById('word-bank-grid');
+      const btn = document.getElementById('btn-collapse-bank');
+      if (state.wordBankCollapsed) {
+        grid.classList.add('hidden');
+        btn.textContent = '🔽 展開圖庫';
+      } else {
+        grid.classList.remove('hidden');
+        btn.textContent = '🔼 收合圖庫';
+      }
+    }
+
+    // Part 2 折疊顯示第 1–13 句參考線索
+    function toggleReferenceDrawer() {
+      const drawer = document.getElementById('reference-sentences-drawer');
+      const label = document.getElementById('ref-drawer-label');
+      const isHidden = drawer.classList.contains('hidden');
+      if (isHidden) {
+        drawer.classList.remove('hidden');
+        label.textContent = '隱藏第 1–13 句參考線索';
+      } else {
+        drawer.classList.add('hidden');
+        label.textContent = '顯示第 1–13 句參考線索';
+      }
+    }
+
+    // 切換 Part 1 填答模式
+    function toggleInputMode() {
+      state.inputMode = state.inputMode === 'click' ? 'type' : 'click';
+      const iconEl = document.getElementById('mode-icon');
+      const labelEl = document.getElementById('mode-label');
+      if (state.inputMode === 'click') {
+        iconEl.textContent = '🖱️';
+        labelEl.textContent = 'Click Mode';
+        showFeedback('🖱️ 已切換為「點擊選字模式」：點擊上方圖卡即可填入空格！', 'info');
+      } else {
+        iconEl.textContent = '⌨️';
+        labelEl.textContent = 'Spelling Mode';
+        hideQuickPicker();
+        showFeedback('⌨️ 已切換為「拼字挑戰模式」：請直接在底線空格中輸入英文單字！', 'info');
+      }
+      renderSentences();
+    }
+
+    // 切換英式 / 美式發音
+    function toggleAccent() {
+      state.accent = state.accent === 'en-GB' ? 'en-US' : 'en-GB';
+      document.getElementById('accent-flag').textContent = state.accent === 'en-GB' ? '🇬🇧' : '🇺🇸';
+      document.getElementById('accent-label').textContent = state.accent === 'en-GB' ? 'UK English' : 'US English';
+      speakText(state.accent === 'en-GB' ? 'British English' : 'American English');
+    }
+
+    // 顯示 / 隱藏中文翻譯與提示
+    function toggleTranslations() {
+      state.showHints = !state.showHints;
+      document.getElementById('hint-btn-label').textContent = state.showHints ? 'Hide Chinese & Tips' : 'Show Chinese & Tips';
+      renderSentences();
+      renderWhosWho();
+    }
+
+    // 方案 B：自動挑選最自然的高品質英美語音（Natural / Google Neural 優先）
+let cachedVoices = [];
+if ('speechSynthesis' in window) {
+  const loadVoices = () => { cachedVoices = window.speechSynthesis.getVoices(); };
+  loadVoices();
+  window.speechSynthesis.onvoiceschanged = loadVoices;
+}
+
+function getBestVoice(lang) {
+  if (!cachedVoices.length) cachedVoices = window.speechSynthesis.getVoices();
+  const preferredNames = lang === 'en-GB'
+    ? ['Microsoft Libby Online (Natural)', 'Microsoft Sonia Online (Natural)', 'Google UK English Female', 'Daniel', 'Serena']
+    : ['Microsoft Jenny Online (Natural)', 'Microsoft Aria Online (Natural)', 'Google US English', 'Samantha'];
+
+  for (const name of preferredNames) {
+    const match = cachedVoices.find(v => v.name.includes(name));
+    if (match) return match;
+  }
+  return cachedVoices.find(v => v.lang.startsWith(lang) && v.name.includes('Natural'))
+      || cachedVoices.find(v => v.lang.startsWith(lang))
+      || null;
+}
+
+function speakText(text) {
+  if (!('speechSynthesis' in window)) return;
+  window.speechSynthesis.cancel();
+  const utterance = new SpeechSynthesisUtterance(text);
+  utterance.lang = state.accent;
+  const bestVoice = getBestVoice(state.accent);
+  if (bestVoice) utterance.voice = bestVoice;
+  utterance.rate = 0.92;
+  utterance.pitch = 1.02;
+  window.speechSynthesis.speak(utterance);
+}
+
+    // 更新右上角成績徽章
+    function updateScoreBadge() {
+      const unit = getUnit();
+      const scoreBadge = document.getElementById('score-badge');
+      const scoreLabel = document.getElementById('score-part-label');
+      const scoreText = document.getElementById('score-text');
+
+      if (state.activePart === 'part1') {
+        if (!state.part1Checked) {
+          scoreBadge.classList.add('hidden');
+          scoreBadge.classList.remove('flex');
+          return;
+        }
+        const qs = unit.sentences.filter(s => !s.isExample);
+        const correct = qs.filter(q => (state.part1Answers[q.num] || '').trim().toLowerCase() === q.answer.toLowerCase()).length;
+        scoreLabel.textContent = 'Part 1 Score';
+        scoreText.textContent = `${correct} / ${qs.length}`;
+        scoreBadge.classList.remove('hidden');
+        scoreBadge.classList.add('flex');
+      } else {
+        if (!state.part2Checked) {
+          scoreBadge.classList.add('hidden');
+          scoreBadge.classList.remove('flex');
+          return;
+        }
+        const qs = unit.whosWhoLayout.filter(item => !item.isExample);
+        const correct = qs.filter(item => isMoverNameCorrect(item)).length;
+        scoreLabel.textContent = 'Part 2 Score';
+        scoreText.textContent = `${correct} / ${qs.length}`;
+        scoreBadge.classList.remove('hidden');
+        scoreBadge.classList.add('flex');
+      }
+    }
+
+    // 整體渲染
+    function renderAll() {
+      const unit = getUnit();
+      document.getElementById('top-unit-title').textContent = unit.title;
+      document.getElementById('sheet-hero').textContent = unit.hero;
+      document.getElementById('sheet-subtitle').textContent = unit.subtitle;
+      document.getElementById('footer-unit-label').textContent = unit.footerLabel;
+      document.getElementById('page-number').textContent = unit.pageNumber;
+
+      updateScoreBadge();
+      renderWordBank();
+      renderSentences();
+      renderWhosWho();
+    }
+
+    // 渲染上方 15 張單字圖卡（動態套用 unit.spriteUrl）
+    function renderWordBank() {
+      const unit = getUnit();
+      const container = document.getElementById('word-bank-grid');
+      const usedWords = new Set(Object.values(state.part1Answers).map(w => w.trim().toLowerCase()));
+
+      container.innerHTML = unit.words.map((item) => {
+        const isUsed = state.activePart === 'part1' && (item.isExample || usedWords.has(item.word.toLowerCase()));
+        const bgPos = GRID_5X3_POSITIONS[item.posIdx] || '50% 50%';
+
+        return `
+          <div
+            onclick="handleWordCardClick('${item.word}', ${!!item.isExample})"
+            role="button"
+            tabindex="0"
+            aria-label="Word card: ${item.word}"
+            class="vocab-card ${item.stagger || ''} group relative flex flex-col items-center justify-between p-2 rounded-2xl w-full cursor-pointer select-none
+              ${item.isExample && state.activePart === 'part1'
+                ? 'is-example bg-slate-100/80 border border-slate-200/80 opacity-85 cursor-default'
+                : isUsed
+                  ? 'bg-sky-50/70 border border-sky-200/90 opacity-75'
+                  : 'bg-white border border-slate-200/90 shadow-sm hover:border-sky-400 hover:shadow-md'
+              }"
+          >
+            <!-- 右上角小喇叭按鈕 -->
+            <button
+              type="button"
+              onclick="event.stopPropagation(); speakText('${item.word}')"
+              title="Listen to '${item.word}'"
+              class="absolute top-1.5 right-1.5 z-10 w-6 h-6 rounded-full bg-white/90 hover:bg-sky-100 text-slate-600 hover:text-sky-700 shadow-2xs flex items-center justify-center text-xs transition opacity-85 group-hover:opacity-100"
+            >
+              🔊
+            </button>
+
+            <!-- 動態套用該單元底圖的 5×3 切片插畫 -->
+            <div
+              class="sprite-thumb w-20 h-20 sm:w-24 sm:h-24 rounded-xl bg-white transition-transform group-hover:scale-105"
+              style="background-image: url('${unit.spriteUrl}'); background-position: ${bgPos};"
+              role="img"
+              aria-label="${item.word}"
+            ></div>
+
+            <!-- 單字文字 -->
+            <span class="mt-1.5 text-xs sm:text-[14px] font-extrabold tracking-tight ${isUsed ? 'word-crossed' : 'text-slate-800'}">
+              ${item.word}
+            </span>
+          </div>
+        `;
+      }).join('');
+    }
+
+    // 渲染 Part 1 第 1~13 題句子
+    function renderSentences() {
+      const unit = getUnit();
+      const container = document.getElementById('sentences-container');
+
+      container.innerHTML = unit.sentences.map((s) => {
+        if (s.isExample) {
+          const spacedAnswer = s.answer.split('').join(' ');
+          const fullSentence = `${s.name} ${s.before} ${s.answer}${s.after}`;
+          return `
+            <div class="p-3 sm:p-3.5 rounded-2xl bg-rose-50/40 border border-rose-100/80">
+              <div class="flex items-start gap-2.5 sm:gap-3">
+                <span class="font-extrabold text-slate-700 min-w-[1.6rem]">${s.num}.</span>
+                <div class="flex-1">
+                  <p class="leading-relaxed">
+                    <span class="font-extrabold text-[#0072ce]">${s.name}</span>
+                    <span> ${s.before} </span>
+                    <span class="font-extrabold text-[#e03131] px-1 tracking-wide">${spacedAnswer}</span><span>${s.after}</span>
+                    <span class="ml-2 inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-extrabold bg-rose-100 text-rose-700 align-middle">Example</span>
+                    <button
+                      type="button"
+                      onclick="speakText(\`${fullSentence.replace(/"/g, '&quot;')}\`)"
+                      title="Listen to the full sentence"
+                      class="ml-1.5 inline-flex items-center justify-center w-7 h-7 rounded-full bg-slate-100 hover:bg-sky-100 text-slate-600 hover:text-sky-700 text-xs align-middle transition"
+                    >
+                      🔊
+                    </button>
+                  </p>
+                  ${state.showHints ? `
+                    <div class="mt-2 text-xs sm:text-sm text-slate-600 bg-white/90 px-3 py-2 rounded-xl border border-slate-200/70">
+                      <p class="font-bold text-slate-700">🇹🇼 ${s.zh}</p>
+                      <p class="text-sky-700 mt-0.5">💡 ${s.tip}</p>
+                    </div>
+                  ` : ''}
+                </div>
+              </div>
+            </div>
+          `;
+        }
+
+        const currentVal = state.part1Answers[s.num] || '';
+        const isCorrect = state.part1Checked && currentVal.trim().toLowerCase() === s.answer.toLowerCase();
+        const isWrong = state.part1Checked && !isCorrect;
+        const isActive = !state.part1Checked && state.activeGapNum === s.num;
+
+        const spokenSentence = `${s.name} ${s.before} ${currentVal || 'blank'}${s.after}`;
+        const blankPlaceholder = '_ '.repeat(s.answer.length).trim();
+
+        let gapHtml = '';
+        if (state.inputMode === 'type' && !state.part1Checked) {
+          gapHtml = `
+            <input
+              type="text"
+              maxlength="${s.answer.length + 2}"
+              value="${currentVal}"
+              onfocus="selectGap(${s.num})"
+              oninput="handleTypingInput(${s.num}, this.value)"
+              placeholder="${blankPlaceholder}"
+              autocomplete="off"
+              spellcheck="false"
+              style="width: ${Math.max(120, s.answer.length * 16)}px"
+              class="spelling-input inline-block px-2 py-0.5 mx-1 text-center font-extrabold text-[#0072ce] bg-sky-50/70 rounded-t-lg focus:outline-none focus:bg-sky-100 placeholder:text-slate-400 placeholder:tracking-normal"
+            />
+          `;
+        } else {
+          let stateClasses = '';
+          if (isCorrect) stateClasses = 'is-correct';
+          else if (isWrong) stateClasses = 'is-wrong';
+          else if (isActive) stateClasses = 'is-active';
+          else if (currentVal) stateClasses = 'is-filled text-[#0072ce]';
+          else stateClasses = 'text-slate-400';
+
+          gapHtml = `
+            <button
+              type="button"
+              onclick="handleGapSlotClick(${s.num})"
+              class="gap-slot inline-flex items-center justify-center px-3 py-0.5 mx-1 rounded-t-lg font-extrabold text-center align-baseline cursor-pointer ${stateClasses} ${currentVal ? 'animate-pop' : ''}"
+            >
+              ${currentVal || `<span class="text-xs font-bold tracking-widest opacity-50">${blankPlaceholder}</span>`}
+            </button>
+          `;
+        }
+
+        return `
+          <div class="p-3 sm:p-3.5 rounded-2xl transition ${isActive ? 'bg-sky-50/60 ring-1 ring-sky-200' : 'hover:bg-slate-50/80'}">
+            <div class="flex items-start gap-2.5 sm:gap-3">
+              <span class="font-extrabold text-slate-700 min-w-[1.6rem]">${s.num}.</span>
+              <div class="flex-1">
+                <p class="leading-relaxed">
+                  <span class="font-extrabold text-[#0072ce]">${s.name}</span>
+                  <span> ${s.before} </span>
+                  ${gapHtml}<span>${s.after}</span>
+
+                  ${isCorrect ? `<span class="ml-1.5 inline-flex items-center text-emerald-600 font-extrabold text-sm">✔️</span>` : ''}
+                  ${isWrong ? `
+                    <span class="ml-1.5 inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-emerald-100 text-emerald-800 text-xs sm:text-sm font-extrabold">
+                      ❌ → ${s.answer}
+                    </span>
+                  ` : ''}
+
+                  <button
+                    type="button"
+                    onclick="speakText(\`${spokenSentence.replace(/"/g, '&quot;')}\`)"
+                    title="Listen to sentence #${s.num}"
+                    class="ml-1.5 inline-flex items-center justify-center w-7 h-7 rounded-full bg-slate-100 hover:bg-sky-100 text-slate-600 hover:text-sky-700 text-xs align-middle transition"
+                  >
+                    🔊
+                  </button>
+                </p>
+
+                ${(state.showHints || state.part1Checked) ? `
+                  <div class="mt-2 text-xs sm:text-sm text-slate-600 bg-white px-3 py-2 rounded-xl border border-slate-200/80 shadow-2xs">
+                    <p class="font-bold text-slate-700">🇹🇼 ${s.zh}</p>
+                    <p class="text-sky-700 mt-0.5">💡 ${s.tip}</p>
+                  </div>
+                ` : ''}
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    // 渲染 Part 2: Who's who? 字母拼字格與參考清單
+    function renderWhosWho() {
+      const unit = getUnit();
+      const refDrawer = document.getElementById('reference-sentences-drawer');
+      refDrawer.innerHTML = unit.sentences.map(s => `
+        <div class="px-2.5 py-1.5 rounded-lg bg-white border border-sky-100 flex items-center gap-1.5">
+          <span class="font-extrabold text-slate-500">${s.num}.</span>
+          <span class="font-extrabold text-[#0072ce]">${s.name}</span>
+          <span class="truncate text-slate-500">${s.before} ...</span>
+        </div>
+      `).join('');
+
+      const grid = document.getElementById('whoswho-grid');
+      grid.innerHTML = unit.whosWhoLayout.map((item) => {
+        const chars = item.actualName.split('');
+        const isCorrect = state.part2Checked && isMoverNameCorrect(item);
+        const isWrong = state.part2Checked && !item.isExample && !isCorrect;
+
+        const boxesHtml = chars.map((ch, idx) => {
+          const isGiven = item.mask[idx] === 1;
+          if (item.isExample) {
+            return `<span class="inline-flex items-center justify-center w-6 h-8 font-extrabold text-[#e03131] text-base">${ch}</span>`;
+          }
+          if (isGiven) {
+            return `<span class="inline-flex items-center justify-center w-7 h-8 font-extrabold text-slate-800 border-b-2 border-slate-300 text-base select-none">${ch}</span>`;
+          }
+
+          const key = `${item.moverNum}_${idx}`;
+          const val = state.part2Letters[key] || '';
+          let statusClass = 'bg-sky-50/60 text-[#0072ce]';
+          if (state.part2Checked) {
+            statusClass = isCorrect
+              ? 'bg-emerald-100 border-emerald-600 text-emerald-800'
+              : 'bg-rose-100 border-rose-500 text-rose-800';
+          }
+
+          return `
+            <input
+              type="text"
+              maxlength="1"
+              id="ww_${item.moverNum}_${idx}"
+              value="${val}"
+              ${state.part2Checked ? 'disabled' : ''}
+              oninput="handleWhoLetterInput(${item.moverNum}, ${idx}, this)"
+              onkeydown="handleWhoLetterKeydown(event, ${item.moverNum}, ${idx})"
+              autocomplete="off"
+              spellcheck="false"
+              class="letter-box ${statusClass}"
+            />
+          `;
+        }).join('');
+
+        return `
+          <div class="flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-xl ${item.isExample ? 'bg-rose-50/40 border border-rose-100' : 'hover:bg-slate-50'}">
+            <div class="flex items-center gap-1.5">
+              <span class="font-bold text-slate-700 text-sm sm:text-base">${item.orderLabel}:</span>
+              ${state.showHints ? `<span class="text-[11px] font-bold px-1.5 py-0.5 rounded bg-slate-100 text-slate-500">#${item.moverNum}</span>` : ''}
+            </div>
+
+            <div class="flex items-center gap-1">
+              ${boxesHtml}
+              ${item.isExample ? `<span class="ml-1.5 text-[10px] font-extrabold px-1.5 py-0.5 rounded-full bg-rose-100 text-rose-700">Example</span>` : ''}
+              ${isCorrect ? `<span class="ml-1 text-emerald-600 font-extrabold text-sm">✔️</span>` : ''}
+              ${isWrong ? `<span class="ml-1.5 px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 text-xs font-extrabold">→ ${item.actualName}</span>` : ''}
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    // 處理 Who's who 字母輸入與自動跳下一格
+    function handleWhoLetterInput(moverNum, idx, inputEl) {
+      const cleanChar = inputEl.value.replace(/[^a-zA-Z]/g, '').slice(0, 1);
+      inputEl.value = cleanChar;
+      state.part2Letters[`${moverNum}_${idx}`] = cleanChar;
+
+      if (cleanChar) {
+        // 尋找同一題下一個可輸入的空格
+        const unit = getUnit();
+        const item = unit.whosWhoLayout.find(w => w.moverNum === moverNum);
+        if (item) {
+          for (let nextIdx = idx + 1; nextIdx < item.mask.length; nextIdx++) {
+            if (item.mask[nextIdx] === 0) {
+              const nextEl = document.getElementById(`ww_${moverNum}_${nextIdx}`);
+              if (nextEl) nextEl.focus();
+              break;
+            }
+          }
+        }
+      }
+    }
+
+    // 處理 Who's who 退格鍵自動跳回上一格
+    function handleWhoLetterKeydown(e, moverNum, idx) {
+      if (e.key === 'Backspace' && e.target.value === '') {
+        const unit = getUnit();
+        const item = unit.whosWhoLayout.find(w => w.moverNum === moverNum);
+        if (item) {
+          for (let prevIdx = idx - 1; prevIdx >= 0; prevIdx--) {
+            if (item.mask[prevIdx] === 0) {
+              const prevEl = document.getElementById(`ww_${moverNum}_${prevIdx}`);
+              if (prevEl) prevEl.focus();
+              break;
+            }
+          }
+        }
+      }
+    }
+
+    function isMoverNameCorrect(item) {
+      if (item.isExample) return true;
+      const chars = item.actualName.split('');
+      const assembled = chars.map((ch, idx) => {
+        if (item.mask[idx] === 1) return ch;
+        return (state.part2Letters[`${item.moverNum}_${idx}`] || '').trim();
+      }).join('');
+      return assembled.toLowerCase() === item.actualName.toLowerCase();
+    }
+
+    // Part 1 點擊句子空格
+    function handleGapSlotClick(num) {
+      if (state.part1Checked) return;
+      if (state.activeGapNum === num && state.part1Answers[num]) {
+        delete state.part1Answers[num];
+        renderWordBank();
+        renderSentences();
+        if (state.inputMode === 'click') showQuickPicker(num);
+        return;
+      }
+      selectGap(num);
+    }
+
+    function selectGap(num) {
+      if (state.part1Checked) return;
+      state.activeGapNum = num;
+      renderSentences();
+      if (state.inputMode === 'click') {
+        showQuickPicker(num);
+      }
+    }
+
+    // 點擊上方單字圖卡
+    function handleWordCardClick(word, isExample) {
+      speakText(word);
+      if (state.activePart !== 'part1' || isExample || state.part1Checked) return;
+
+      const existingEntry = Object.entries(state.part1Answers).find(
+        ([, val]) => val.toLowerCase() === word.toLowerCase()
+      );
+      if (existingEntry) {
+        const [foundNum] = existingEntry;
+        delete state.part1Answers[foundNum];
+        state.activeGapNum = Number(foundNum);
+        renderWordBank();
+        renderSentences();
+        if (state.inputMode === 'click') showQuickPicker(state.activeGapNum);
+        return;
+      }
+
+      const unit = getUnit();
+      let targetNum = state.activeGapNum;
+      const editableNums = unit.sentences.filter(s => !s.isExample).map(s => s.num);
+
+      if (!targetNum || !editableNums.includes(targetNum)) {
+        targetNum = editableNums.find(n => !state.part1Answers[n]) || editableNums[0];
+      }
+
+      state.part1Answers[targetNum] = word;
+
+      const nextEmpty = editableNums.find(n => n > targetNum && !state.part1Answers[n])
+        || editableNums.find(n => !state.part1Answers[n]);
+      if (nextEmpty) {
+        state.activeGapNum = nextEmpty;
+        if (state.inputMode === 'click') showQuickPicker(nextEmpty);
+      } else {
+        hideQuickPicker();
+      }
+
+      renderWordBank();
+      renderSentences();
+    }
+
+    function handleTypingInput(num, value) {
+      if (state.part1Checked) return;
+      if (value.trim() === '') {
+        delete state.part1Answers[num];
+      } else {
+        state.part1Answers[num] = value.trim();
+      }
+      renderWordBank();
+    }
+
+    function showQuickPicker(num) {
+      const unit = getUnit();
+      const usedWords = new Set(Object.values(state.part1Answers).map(w => w.toLowerCase()));
+      const availableWords = unit.words.filter(w => !w.isExample && !usedWords.has(w.word.toLowerCase()));
+
+      const bar = document.getElementById('quick-picker-bar');
+      const prompt = document.getElementById('picker-prompt');
+      const chips = document.getElementById('picker-chips');
+
+      prompt.textContent = `Gap #${num}:`;
+      chips.innerHTML = availableWords.map(w => `
+        <button
+          type="button"
+          onclick="handleWordCardClick('${w.word}', false)"
+          class="px-3 py-1 rounded-xl bg-slate-800 hover:bg-sky-600 text-white text-xs font-extrabold border border-slate-600 transition whitespace-nowrap"
+        >
+          ${w.word}
+        </button>
+      `).join('');
+
+      bar.classList.remove('hidden');
+    }
+
+    function hideQuickPicker() {
+      document.getElementById('quick-picker-bar').classList.add('hidden');
+    }
+
+    function clearActiveGap() {
+      if (!state.activeGapNum || state.part1Checked) return;
+      delete state.part1Answers[state.activeGapNum];
+      renderWordBank();
+      renderSentences();
+      showQuickPicker(state.activeGapNum);
+    }
+
+    // 批改目前所在題型（Part 1 或 Part 2）
+    function checkCurrentPart() {
+      const unit = getUnit();
+
+      if (state.activePart === 'part1') {
+        const questions = unit.sentences.filter(s => !s.isExample);
+        const answeredCount = questions.filter(q => (state.part1Answers[q.num] || '').trim() !== '').length;
+
+        if (answeredCount < questions.length) {
+          showFeedback(`📝 Part 1 還有 ${questions.length - answeredCount} 個空格尚未填寫喔！請填完所有題目再對答案。`, 'warning');
+          return;
+        }
+
+        state.part1Checked = true;
+        hideQuickPicker();
+        updateScoreBadge();
+        renderSentences();
+
+        const correctCount = questions.filter(q => (state.part1Answers[q.num] || '').trim().toLowerCase() === q.answer.toLowerCase()).length;
+        if (correctCount === questions.length) {
+          launchConfetti();
+          speakText('Fantastic! Full marks in Part 1! Now try Who is who!');
+          showFeedback(`🏆 太厲害了！Part 1 全對 ${correctCount}/${questions.length} 滿分！接著點擊上方「Part 2: Who's who?」挑戰第二關吧！`, 'success');
+        } else {
+          speakText(`Good effort! You got ${correctCount} out of ${questions.length}.`);
+          showFeedback(`🌟 Part 1 完成批改！你答對了 ${correctCount} / ${questions.length} 題，下方已自動展開中文翻譯與解題提示！`, 'info');
+        }
+      } else {
+        const questions = unit.whosWhoLayout.filter(w => !w.isExample);
+        let missingLetters = 0;
+        questions.forEach(item => {
+          item.mask.forEach((isGiven, idx) => {
+            if (isGiven === 0 && !(state.part2Letters[`${item.moverNum}_${idx}`] || '').trim()) {
+              missingLetters++;
+            }
+          });
+        });
+
+        if (missingLetters > 0) {
+          showFeedback(`🕵️ Who's who? 還有 ${missingLetters} 個字母空格尚未填寫喔！`, 'warning');
+          return;
+        }
+
+        state.part2Checked = true;
+        updateScoreBadge();
+        renderWhosWho();
+
+        const correctCount = questions.filter(item => isMoverNameCorrect(item)).length;
+        if (correctCount === questions.length) {
+          launchConfetti();
+          speakText('Brilliant! You found every single Mover!');
+          showFeedback(`🏆 太神啦！Who's who? 全對 ${correctCount}/${questions.length} 滿分！你完全破關本單元囉！`, 'success');
+        } else {
+          speakText(`Nice work! You got ${correctCount} out of ${questions.length} names.`);
+          showFeedback(`🌟 Who's who? 完成批改！你答對了 ${correctCount} / ${questions.length} 位人物！`, 'info');
+        }
+      }
+    }
+
+    // 重置目前所在題型
+    function resetCurrentPart() {
+      if (state.activePart === 'part1') {
+        state.part1Answers = {};
+        state.activeGapNum = 2;
+        state.part1Checked = false;
+        hideQuickPicker();
+      } else {
+        state.part2Letters = {};
+        state.part2Checked = false;
+      }
+      hideFeedback();
+      updateScoreBadge();
+      renderWordBank();
+      renderSentences();
+      renderWhosWho();
+    }
+
+    // 滿分慶祝彩帶動畫
+    function launchConfetti() {
+      const canvas = document.getElementById('confetti-canvas');
+      if (!canvas) return;
+      canvas.classList.remove('hidden');
+      canvas.width = window.innerWidth;
+      canvas.height = window.innerHeight;
+      const ctx = canvas.getContext('2d');
+
+      const colors = ['#0072ce', '#b57edc', '#facc15', '#22c55e', '#f43f5e', '#38bdf8'];
+      const pieces = Array.from({ length: 110 }, () => ({
+        x: Math.random() * canvas.width,
+        y: Math.random() * canvas.height - canvas.height,
+        w: 8 + Math.random() * 7,
+        h: 5 + Math.random() * 5,
+        color: colors[Math.floor(Math.random() * colors.length)],
+        vy: 2.5 + Math.random() * 3.5,
+        vx: (Math.random() - 0.5) * 2.5,
+        rot: Math.random() * Math.PI * 2,
+        vRot: (Math.random() - 0.5) * 0.15
+      }));
+
+      let frames = 0;
+      function animateConfetti() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        pieces.forEach(p => {
+          p.x += p.vx;
+          p.y += p.vy;
+          p.rot += p.vRot;
+          ctx.save();
+          ctx.translate(p.x, p.y);
+          ctx.rotate(p.rot);
+          ctx.fillStyle = p.color;
+          ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
+          ctx.restore();
+        });
+        frames++;
+        if (frames < 160) {
+          requestAnimationFrame(animateConfetti);
+        } else {
+          canvas.classList.add('hidden');
+        }
+      }
+      animateConfetti();
+    }
+
+    function showFeedback(msg, type = 'info') {
+      const banner = document.getElementById('feedback-banner');
+      const emojiEl = document.getElementById('feedback-emoji');
+      const msgEl = document.getElementById('feedback-message');
+
+      banner.className = 'mt-5 p-4 rounded-2xl border text-sm font-bold flex items-center justify-between gap-3 animate-pop';
+      if (type === 'success') {
+        banner.classList.add('bg-emerald-50', 'border-emerald-300', 'text-emerald-900');
+        emojiEl.textContent = '🎉';
+      } else if (type === 'warning') {
+        banner.classList.add('bg-amber-50', 'border-amber-300', 'text-amber-900');
+        emojiEl.textContent = '💡';
+      } else {
+        banner.classList.add('bg-sky-50', 'border-sky-300', 'text-sky-900');
+        emojiEl.textContent = '✨';
+      }
+
+      msgEl.textContent = msg;
+      banner.classList.remove('hidden');
+    }
+
+    function hideFeedback() {
+      document.getElementById('feedback-banner').classList.add('hidden');
+    }
+  </script>
+</body>
+</html>
